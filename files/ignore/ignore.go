@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"os/user"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-git/go-billy/v5"
@@ -135,8 +136,9 @@ func readPatterns(fs billy.Filesystem, path []string, ignoreFiles []string) (ps 
 		ps = append(ps, subps...)
 	}
 
-	var fis []os.FileInfo
-	fis, err = fs.ReadDir(fs.Join(path...))
+	// os.ReadDir takes the entry type from the directory listing. fs.ReadDir calls lstat for each entry.
+	var fis []os.DirEntry
+	fis, err = os.ReadDir(filepath.Join(fs.Root(), filepath.Join(path...)))
 	if err != nil {
 		return nil, err
 	}
