@@ -161,7 +161,7 @@ func getConstructorRegex(fileContentAsString string) string {
  * convertFileIntoSingleString - method used to convert a file content into a single string
  */
 func convertFileIntoSingleString(currentRuleId string, fileToScan files.File) (string, []int) {
-	fileContentAsString := ""
+	var fileContentAsString strings.Builder
 	sumOfCurrentAndPreviousLineLength := 0
 	/**
 	TO STORE THE LENGTH OF EACH LINE
@@ -172,7 +172,11 @@ func convertFileIntoSingleString(currentRuleId string, fileToScan files.File) (s
 	for _, line := range fileToScan.Lines {
 		isFalsePositive := fileToScan.IsLineMarkedFalsePositive(currentRuleId, line.LineNumber)
 		if !line.IsCommentedLine && (!isFalsePositive || options.IsBaselineScan()) {
-			commentIndexs := commentsRegexp.FindStringIndex(line.Text)
+			commentIndexs := []int{}
+			// Each match of commentsRegexp starts with "/". This check is far cheaper than the pattern.
+			if strings.Contains(line.Text, "/") {
+				commentIndexs = commentsRegexp.FindStringIndex(line.Text)
+			}
 			lineLength := len(line.Text)
 			if len(commentIndexs) != 0 {
 				/*IGNORE COMMENT
@@ -182,14 +186,14 @@ func convertFileIntoSingleString(currentRuleId string, fileToScan files.File) (s
 				*/
 				createWithoutCommentedCodeString := line.Text[0:commentIndexs[0]] + line.Text[commentIndexs[1]:lineLength]
 				sumOfCurrentAndPreviousLineLength += len(createWithoutCommentedCodeString)
-				fileContentAsString += createWithoutCommentedCodeString
+				fileContentAsString.WriteString(createWithoutCommentedCodeString)
 			} else {
 				sumOfCurrentAndPreviousLineLength += lineLength
-				fileContentAsString += line.Text
+				fileContentAsString.WriteString(line.Text)
 			}
 		}
 		//IF : Line is commented then append the same length of previous line
 		lengthOfEachLine = append(lengthOfEachLine, sumOfCurrentAndPreviousLineLength)
 	}
-	return fileContentAsString, lengthOfEachLine
+	return fileContentAsString.String(), lengthOfEachLine
 }
