@@ -2,9 +2,11 @@ package ignore
 
 import (
 	"bufio"
+	"errors"
 	"os"
 	"os/user"
 	"strings"
+	"syscall"
 
 	"github.com/go-git/go-billy/v5"
 	"github.com/go-git/go-billy/v5/osfs"
@@ -95,8 +97,9 @@ func readIgnoreFile(fs billy.Filesystem, path []string, ignoreFile string) (ps [
 				ps = append(ps, gogitignore.ParsePattern(s, path))
 			}
 		}
-	} else if os.IsNotExist(err) {
-		// Set err to nil if the ignore file doesn't exist, as it's an ignorable case
+	} else if os.IsNotExist(err) || errors.Is(err, syscall.ENOTDIR) {
+		// Set err to nil if the ignore file doesn't exist, as it's an ignorable case.
+		// ENOTDIR: .git is a file in a git worktree or submodule, so .git/info/exclude cannot exist.
 		err = nil
 	}
 
