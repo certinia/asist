@@ -45,6 +45,9 @@ func ExitWithError(err error) {
 	if errors.As(err, &internalErr) {
 		ExitWithCode(err.Error(), ExitCodeInternalError)
 	}
+
+	// An error of any other type stops the scan too. If not, a scan that did not run reports zero findings.
+	ExitWithCode(err.Error(), ExitCodeInternalError)
 }
 
 func NewUserError(msg string) *UserError {
