@@ -1,12 +1,18 @@
 package security
 
 import (
+	"regexp"
+
 	"github.com/certinia/asist/files"
 	"github.com/certinia/asist/regexrulehelper"
 	"github.com/certinia/asist/rules"
 )
 
 var HardcodedCredentialsRuleID rules.RuleID = "HardcodedCredentials"
+
+// A finding needs a quoted value that is assigned. This pattern starts with a literal,
+// so it rejects a line far faster than the rule pattern does.
+var assignedStringRegexp = regexp.MustCompile(`=\s*['"]`)
 
 type HardcodedCredentialsRule struct {
 	metadata rules.RuleMetadata
@@ -32,5 +38,12 @@ func (r *HardcodedCredentialsRule) GetMetadata() *rules.RuleMetadata {
 }
 
 func (r *HardcodedCredentialsRule) Run(fileToScan files.File) []rules.Occurrence {
+	candidateLines := []files.Line{}
+	for _, line := range fileToScan.Lines {
+		if assignedStringRegexp.MatchString(line.Text) {
+			candidateLines = append(candidateLines, line)
+		}
+	}
+	fileToScan.Lines = candidateLines
 	return regexrulehelper.FindOccurancesForFile(fileToScan, &r.metadata, true)
 }
