@@ -1,8 +1,10 @@
 package files
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 )
 
@@ -66,5 +68,36 @@ func TestGetAllFilePaths_WhenSingleFileScans_ReturnsSameFilePath(t *testing.T) {
 	//Then
 	if !reflect.DeepEqual(actualFiles, expectedFiles) {
 		t.Errorf("Actual %+v, Expected %+v FilePaths are mismatched!", actualFiles, expectedFiles)
+	}
+}
+
+func TestGetAllFilePaths_WhenFolderIsIgnored_DoesNotWalkIntoIt(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder that the current user cannot read")
+	}
+
+	//Given
+	mockRootPath := t.TempDir()
+	unreadableFolder := filepath.Join(mockRootPath, "ignored", "unreadable")
+	keptFile := filepath.Join(mockRootPath, "kept", "testFile.cls")
+	gitignoreFile := filepath.Join(mockRootPath, ".gitignore")
+	os.MkdirAll(unreadableFolder, 0o755)
+	os.MkdirAll(filepath.Dir(keptFile), 0o755)
+	os.WriteFile(filepath.Join(mockRootPath, "ignored", "testFile.cls"), []byte(""), 0o644)
+	os.WriteFile(keptFile, []byte(""), 0o644)
+	os.WriteFile(gitignoreFile, []byte("ignored/\n"), 0o644)
+	os.Chmod(unreadableFolder, 0o000)
+	t.Cleanup(func() { os.Chmod(unreadableFolder, 0o755) })
+	expectedResult := []string{gitignoreFile, keptFile}
+
+	//When
+	actualResult, err := GetAllFilePaths(FileOptions{RootPath: mockRootPath})
+
+	//Then
+	if err != nil {
+		t.Errorf("Expected no error but got %v", err)
+	}
+	if !reflect.DeepEqual(actualResult, expectedResult) {
+		t.Errorf("%s Actual: %+v, Expected: %+v", "Filepaths are mismatched!", actualResult, expectedResult)
 	}
 }
