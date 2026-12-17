@@ -3,19 +3,35 @@ package regexrulehelper
 import (
 	"path/filepath"
 	"regexp"
+	"sync"
 
 	"github.com/certinia/asist/files"
 	"github.com/certinia/asist/parser/options"
 	"github.com/certinia/asist/rules"
 )
 
+// compiledPatterns keeps each pattern compiled: a scan asks for the same rule patterns for every file.
+var compiledPatterns sync.Map
+
+/**
+*	compile - Method will return the compiled pattern, and compiles a pattern only the first time it is asked for
+ */
+func compile(pattern string) *regexp.Regexp {
+	if compiled, found := compiledPatterns.Load(pattern); found {
+		return compiled.(*regexp.Regexp)
+	}
+	compiled := regexp.MustCompile(pattern)
+	compiledPatterns.Store(pattern, compiled)
+	return compiled
+}
+
 /**
 *	FindOccurancesForFile - Method will return occurrences found in the file
  */
 func FindOccurancesForFile(fileToScan files.File, ruleToScan *rules.RuleMetadata, isCommentedLinesIncluded bool) []rules.Occurrence {
 	var occurrences []rules.Occurrence
-	compiledPattern := regexp.MustCompile(ruleToScan.Pattern)
-	compiledQualifier := regexp.MustCompile(ruleToScan.Qualifier)
+	compiledPattern := compile(ruleToScan.Pattern)
+	compiledQualifier := compile(ruleToScan.Qualifier)
 	foundQualifier := false
 
 	for _, line := range fileToScan.Lines {
@@ -60,8 +76,8 @@ func RunIncludeExcludePatternsOnFile(fileName string, metaData rules.RuleMetadat
 	if metaData.IncludePattern == "" && metaData.ExcludePattern == "" {
 		return true
 	}
-	includePattern := regexp.MustCompile(metaData.IncludePattern)
-	excludePattern := regexp.MustCompile(metaData.ExcludePattern)
+	includePattern := compile(metaData.IncludePattern)
+	excludePattern := compile(metaData.ExcludePattern)
 
 	if (includePattern.MatchString("") || includePattern.MatchString(filepath.ToSlash(fileName))) && (excludePattern.MatchString("") || !excludePattern.MatchString(filepath.ToSlash(fileName))) {
 		return true
