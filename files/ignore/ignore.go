@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/go-git/go-billy/v5"
@@ -23,9 +24,45 @@ const (
 )
 
 var defaultPatterns = []gogitignore.Pattern{
-	gogitignore.ParsePattern(gitDir, nil),
-	gogitignore.ParsePattern(sfdxDir, nil),
-	gogitignore.ParsePattern(sfDir, nil),
+	parsePattern(gitDir, nil),
+	parsePattern(sfdxDir, nil),
+	parsePattern(sfDir, nil),
+}
+
+// globCharacters are the characters that filepath.Match does not read as themselves.
+const globCharacters = "*?[\\"
+
+// literalPattern is a go-git pattern that has a part without glob characters. A path can match
+// only if one of its parts is equal to that part, and that check is a string compare. The go-git
+// pattern calls filepath.Match for each part of each path.
+type literalPattern struct {
+	gogitignore.Pattern
+	domainLength int
+	literal      string
+}
+
+func (p *literalPattern) Match(path []string, isDir bool) gogitignore.MatchResult {
+	if len(path) <= p.domainLength || !slices.Contains(path[p.domainLength:], p.literal) {
+		return gogitignore.NoMatch
+	}
+	return p.Pattern.Match(path, isDir)
+}
+
+/**
+ * parsePattern - method used to parse a line of an ignore file. The result matches the same paths as
+ * the go-git pattern of that line.
+ */
+func parsePattern(line string, domain []string) gogitignore.Pattern {
+	parsed := gogitignore.ParsePattern(line, domain)
+	// Same steps as go-git: no "!" at the start, no spaces and no "/" at the end.
+	parts := strings.Split(strings.TrimSuffix(strings.TrimRight(strings.TrimPrefix(line, "!"), " "), "/"), "/")
+	// The last part without glob characters is usually the most specific one.
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i] != "" && !strings.ContainsAny(parts[i], globCharacters) {
+			return &literalPattern{Pattern: parsed, domainLength: len(domain), literal: parts[i]}
+		}
+	}
+	return parsed
 }
 
 type IgnoreOptions struct {
@@ -93,7 +130,7 @@ func readIgnoreFile(fs billy.Filesystem, path []string, ignoreFile string) (ps [
 		for scanner.Scan() {
 			s := scanner.Text()
 			if !strings.HasPrefix(s, commentPrefix) && len(strings.TrimSpace(s)) > 0 {
-				ps = append(ps, gogitignore.ParsePattern(s, path))
+				ps = append(ps, parsePattern(s, path))
 			}
 		}
 	} else if os.IsNotExist(err) {
