@@ -55,6 +55,9 @@ func GetAllFilePaths(fileOptions FileOptions) ([]string, error) {
 		}
 
 		if matcher != nil && matcher.Match(strings.Split(filepath.ToSlash(relPath), "/"), info.IsDir()) {
+			if info.IsDir() && relPath != "." {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 
